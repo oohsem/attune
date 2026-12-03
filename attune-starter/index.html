@@ -3,11 +3,13 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>Attune — Audio Wellness Prototype</title>
+  <title>Attune — Your Soundspace</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/src/styles.css">
+  <link rel="stylesheet" href="/src/spatial-mixer.css">
+  <link rel="stylesheet" href="/src/soundscape-home.css">
 </head>
 <body>
 
@@ -25,61 +27,97 @@
 
       <div class="screen-container">
 
-        <!-- ==============================================
-             SCREEN 1: HOME (DEFAULT ROOT SCREEN)
-             ============================================== -->
+
+        <!-- SCREEN 1: HOME (DEFAULT ROOT SCREEN) -->
+
         <div class="screen active" id="screen-home">
-          <!-- Top Header -->
-          <div class="home-header">
-            
-            <div class="brand-logo" style="margin-right: 15px;">
-              att<span class="brand-u">u</span>ne
-            </div>
-          </div>
-
-          <!-- Decorative Wave Ribbon -->
-          <div style="height: 60px; margin-bottom: 6px;">
-            <svg viewBox="0 0 380 70" width="100%" height="70" fill="none">
-              <path d="M 0,35 C 70,70 120,5 200,35 C 280,65 330,5 380,35" stroke="#00d2ff" stroke-width="4" stroke-opacity="0.8" stroke-linecap="round"/>
-              <path d="M 0,35 C 90,5 140,70 210,35 C 280,5 340,65 380,35" stroke="#8a78ff" stroke-width="2.5" stroke-opacity="0.5"/>
-            </svg>
-          </div>
-
-          <!-- Existing SoundSpace -->
-          <div class="section-title suggested-soundscapes-title">Suggested Soundscapes</div>
-          <div class="hex-cluster" id="homeSoundscapeHexes"></div>
-
-          <!-- Bottom Navbar -->
-          <div class="bottom-navbar">
-            <div class="nav-item active">
-              <div class="nav-icon-smile">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#00e5ff" stroke-width="2.5" stroke-linecap="round">
-                  <path d="M8 14s1.5 2 4 2 4-2 4-2"/>
-                  <line x1="9" y1="9" x2="9.01" y2="9"/>
-                  <line x1="15" y1="9" x2="15.01" y2="9"/>
-                </svg>
-              </div>
-            </div>
-            <button type="button" class="nav-item create-soundscape-trigger" aria-label="Create a new soundscape" title="Create a new soundscape">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-                <line x1="12" y1="5" x2="12" y2="19"/>
-                <line x1="5" y1="12" x2="19" y2="12"/>
-              </svg>
-            </button>
-            <div class="nav-item hex-trigger">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-                <line x1="12" y1="3" x2="12" y2="21"/>
-                <line x1="6" y1="8" x2="6" y2="16"/>
-                <line x1="18" y1="8" x2="18" y2="16"/>
-              </svg>
-            </div>
-          </div>
-        </div>
+  <header class="home-top"><span class="home-top-spacer"></span><span class="brand-logo">att<span class="brand-u">u</span>ne</span></header>
+  <div class="home-hero"><svg class="hero-wave" viewBox="0 0 380 118" aria-hidden="true" preserveAspectRatio="none"><defs><linearGradient id="heroGradient" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2851db" stop-opacity=".15"/><stop offset=".3" stop-color="#53b7ff" stop-opacity=".85"/><stop offset=".65" stop-color="#80e6ff" stop-opacity=".65"/><stop offset="1" stop-color="#4266e9" stop-opacity=".24"/></linearGradient></defs><path d="M-15 56 C30 2 60 112 111 56 S191 3 234 56 327 106 395 53" fill="none" stroke="url(#heroGradient)" stroke-width="24" stroke-linecap="round" opacity=".42"/><path d="M-15 65 C40 111 60 7 122 65 S206 113 253 59 339 7 395 68" fill="none" stroke="#3675ff" stroke-width="12" opacity=".44"/><path d="M-15 56 C30 2 60 112 111 56 S191 3 234 56 327 106 395 53" fill="none" stroke="#93eaff" stroke-width="2" opacity=".65"/><path d="M-15 65 C40 111 60 7 122 65 S206 113 253 59 339 7 395 68" fill="none" stroke="#72a8ff" stroke-width="2" opacity=".8"/></svg></div>
+  <!-- Personal Soundscapes: six pinned/recent places + fixed rightmost Library hex -->
+  <div class="home-section-heading"><h2>Saved Soundscapes</h2><span id="savedSubtitle">Your collection starts here</span></div>
+  <div class="home-hex-cluster" id="savedSoundscapeGrid" aria-label="Your saved Soundscapes"></div>
+  <div class="home-section-heading home-second-heading"><h2>Made from your Soundprint</h2><span id="soundprintSubtitle">Recommended mixes</span></div>
+  <div class="home-soundprint-grid" id="soundprintGrid" aria-label="Suggested soundscapes"></div>
+<nav class="bottom-navbar app-bottom-nav" aria-label="Main navigation">
+    <button class="nav-item active" type="button" id="navHome" aria-current="page" aria-label="Home">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1V10Z"/></svg><span>Home</span>
+    </button>
+    <button class="nav-item" type="button" id="navCreate" aria-label="Create a soundscape">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M7 12h10"/></svg><span>Create</span>
+    </button>
+    <button class="nav-item" type="button" id="navSounds" aria-label="Browse sounds">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4M7 7v10M11 4v16M15 8v8M19 6v12M22 10v4"/></svg><span>Sounds</span>
+    </button>
+  </nav>
+</div>
 
 
-        <!-- ==============================================
-             SCREEN 2: FOCUS / RELAX (Sound Selection Screen 1)
-             ============================================== -->
+
+
+        <!-- REDESIGNED CREATE SCREEN -->
+<!-- Saved Soundscapes Library -->
+<div class="screen" id="screen-library" aria-labelledby="savedLibraryTitle">
+  <header class="saved-library-top">
+    <button class="back-btn" type="button" id="savedLibraryBackBtn" aria-label="Back to Home">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+    </button>
+    <span class="brand-logo">att<span class="brand-u">u</span>ne</span>
+  </header>
+  <h1 class="saved-library-heading" id="savedLibraryTitle">Your Soundscapes</h1>
+  <p class="saved-library-description">All your saved mixes, in one place.</p>
+  <div class="saved-library-filters">
+    <input type="search" id="savedLibrarySearch" placeholder="Search your library" aria-label="Search saved Soundscapes" autocomplete="off"/>
+    <select id="savedLibrarySort" aria-label="Sort saved Soundscapes">
+      <option value="pinned">Pinned &amp; recent</option>
+      <option value="recent">Recently used</option>
+      <option value="played">Most played</option>
+    </select>
+  </div>
+  <p id="savedLibraryCount" aria-live="polite"></p>
+  <div id="savedLibraryResults" class="saved-library-list" aria-live="polite"></div>
+</div>
+
+<div class="screen" id="screen-create">
+  <header class="top-nav create-top">
+    <button class="back-btn" id="createBackBtn" type="button" aria-label="Back to home"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.3"><path d="m14 5-7 7 7 7"/></svg></button>
+    <span class="brand-logo">att<span class="brand-u">u</span>ne</span>
+  </header>
+  <div class="create-kicker">New Session</div>
+  <h1 class="create-title">What sounds good right now?</h1>
+  <label class="create-search-bar">
+    <svg viewBox="0 0 24 24" width="19" height="19" stroke="currentColor" stroke-width="2.2" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/></svg>
+    <input type="search" id="createSearch" placeholder='e.g., “Rain”, “Fire Crackling”, etc.' aria-label="Search sounds" autocomplete="off"/>
+  </label>
+  <div class="quick-mix-row" role="group" aria-label="Generate a soundscape from a theme">
+    <label class="quick-mix-theme-label" for="quickMixTheme">Theme</label>
+    <select id="quickMixTheme" aria-label="Soundscape theme">
+      <option value="nature">Nature &amp; Wildlife</option>
+      <option value="water">Water &amp; Coast</option>
+      <option value="weather">Rain &amp; Storm</option>
+      <option value="ambient">Ambient Worlds</option>
+      <option value="tones">Focus &amp; Tones</option>
+    </select>
+    <button id="quickMixBtn" class="quick-mix-btn" type="button">Surprise me ✨</button>
+  </div>
+  <div class="sound-grid-head"><h2>Popular sounds</h2><button type="button" id="showMoreSoundsBtn">See more <span aria-hidden="true">→</span></button></div>
+  <div class="create-sounds-area">
+    <div class="create-grid-wave" aria-hidden="true"><svg class="hero-wave" viewBox="0 0 380 118" aria-hidden="true" preserveAspectRatio="none"><defs><linearGradient id="heroGradient" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2851db" stop-opacity=".15"/><stop offset=".3" stop-color="#53b7ff" stop-opacity=".85"/><stop offset=".65" stop-color="#80e6ff" stop-opacity=".65"/><stop offset="1" stop-color="#4266e9" stop-opacity=".24"/></linearGradient></defs><path d="M-15 56 C30 2 60 112 111 56 S191 3 234 56 327 106 395 53" fill="none" stroke="url(#heroGradient)" stroke-width="24" stroke-linecap="round" opacity=".42"/><path d="M-15 65 C40 111 60 7 122 65 S206 113 253 59 339 7 395 68" fill="none" stroke="#3675ff" stroke-width="12" opacity=".44"/><path d="M-15 56 C30 2 60 112 111 56 S191 3 234 56 327 106 395 53" fill="none" stroke="#93eaff" stroke-width="2" opacity=".65"/><path d="M-15 65 C40 111 60 7 122 65 S206 113 253 59 339 7 395 68" fill="none" stroke="#72a8ff" stroke-width="2" opacity=".8"/></svg></div>
+    <div class="create-sound-grid" id="createSoundGrid" role="group" aria-label="Select sounds to mix"></div>
+    <p class="create-no-results" id="createNoResults" hidden>No sounds matched. Try another search.</p>
+  </div>
+  <div class="create-footer">
+    <div class="mode-switch" role="group" aria-label="Session mode">
+      <button class="mode-option" id="createModeFocus" type="button" aria-pressed="false">Focus</button>
+      <button class="mode-option active" id="createModeRelax" type="button" aria-pressed="true">Relax</button>
+    </div>
+    <p id="createSelectedCount" class="selected-count" aria-live="polite">3 sounds selected</p>
+    <button id="startCreateBtn" class="cta-button create-start-btn" type="button">Start Session</button>
+  </div>
+</div>
+
+
+        <!-- SCREEN 2: FOCUS / RELAX (Sound Selection Screen 1) -->
+
         <div class="screen" id="screen-mode">
           <div class="top-nav">
             <div class="back-btn" id="modeBackBtn">
@@ -119,9 +157,9 @@
         </div>
 
 
-        <!-- ==============================================
-             SCREEN 3: QUICK START / CHOOSE MY SOUNDS (Sound Selection Screen 2)
-             ============================================== -->
+
+       <!-- SCREEN 3: QUICK START / CHOOSE MY SOUNDS (Sound Selection Screen 2) -->
+
         <div class="screen" id="screen-entry-type">
           <div class="top-nav">
             <div class="back-btn" id="entryTypeBackBtn">
@@ -162,9 +200,9 @@
         </div>
 
 
-        <!-- ==============================================
-             SCREEN 4: DYNAMIC SOUND SELECTION (Sound Selection Screen 3a & 3b)
-             ============================================== -->
+
+        <!-- SCREEN 4: DYNAMIC SOUND SELECTION (Sound Selection Screen 3a & 3b) -->
+
         <div class="screen" id="screen-sound-selection">
           <div class="top-nav">
             <div class="back-btn" id="soundSelectBackBtn">
@@ -174,20 +212,19 @@
           </div>
 
           <div class="sub-tagline">Build your Soundscape</div>
-          <h2 class="page-title">Choose sound groups</h2>
-          <p class="sound-selection-hint">Pick groups. We'll choose 2-4 scenes from each.</p>
+          <h2 class="page-title">How would you like to start?</h2>
 
           <div class="sound-categories-list" id="soundCategoriesAccordion">
-            <!-- Dynamically populated from the audio dataset -->
+            <!-- Dynamically populated from uploaded folders -->
           </div>
 
-          <button class="cta-button disabled" id="saveSoundscapeBtn" disabled>Save Soundscape</button>
+          <button class="cta-button disabled" id="soundSelectStartBtn">Start</button>
         </div>
 
 
-        <!-- ==============================================
-             SCREEN 5: LISTENING SESSION
-             ============================================== -->
+
+        <!-- SCREEN 5: LISTENING SESSION -->
+
         <div class="screen" id="screen-listening">
           <div style="width: 100%;">
             <div class="top-nav">
@@ -197,12 +234,13 @@
               <div class="brand-logo">att<span class="brand-u">u</span>ne</div>
             </div>
 
+            <button type="button" id="saveSoundscapeBtn" class="favorite-btn" aria-label="Save this soundscape" aria-pressed="false" title="Save soundscape"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M20.4 5.5a5.4 5.4 0 0 0-7.7 0l-.7.7-.7-.7a5.4 5.4 0 0 0-7.7 7.7l8.4 8.2 8.4-8.2a5.4 5.4 0 0 0 0-7.7Z"/></svg></button>
             <div class="now-listening-label">NOW LISTENING</div>
             <h1 class="now-listening-title" id="nowListeningTitle">Deep Focus</h1>
           </div>
 
           <div class="listening-wave-wrapper" id="listeningWaveWrap">
-            <div class="ambient-glow"></div>
+            <div class="ambient-glow"></div><div class="listening-orb" aria-hidden="true"></div>
             <svg viewBox="0 0 380 150" fill="none" style="position: relative; z-index: 2;">
               <defs>
                 <linearGradient id="listeningWaveGrad" x1="0%" y1="0%" x2="100%" y2="0%">
@@ -228,14 +266,14 @@
             </div>
 
             <div class="listening-control-bar">
-              <div class="control-side-btn" id="openTimerBtn" title="Set Session Timer">
+              <div class="control-side-btn" id="openTimerBtn" title="Set Session Timer" role="button" tabindex="0" aria-label="Set session timer">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
                   <circle cx="12" cy="12" r="10"></circle>
                   <polyline points="12 6 12 12 16 14"></polyline>
                 </svg>
               </div>
 
-              <div class="play-pause-circle" id="masterPlayPauseBtn" title="Play / Pause">
+              <div class="play-pause-circle" id="masterPlayPauseBtn" title="Play / Pause" role="button" tabindex="0" aria-label="Pause soundscape">
                 <svg id="pauseIconSvg" width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
                   <rect x="6" y="4" width="4" height="16" rx="1.5"></rect>
                   <rect x="14" y="4" width="4" height="16" rx="1.5"></rect>
@@ -245,7 +283,7 @@
                 </svg>
               </div>
 
-              <div class="control-side-btn" id="mixerBtn" title="Sound Mixer">
+              <div class="control-side-btn" id="mixerBtn" title="Sound Mixer" role="button" tabindex="0" aria-label="Open sound mixer">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
                   <line x1="4" y1="21" x2="4" y2="14"></line>
                   <line x1="4" y1="10" x2="4" y2="3"></line>
@@ -258,6 +296,44 @@
                   <line x1="17" y1="16" x2="23" y2="16"></line>
                 </svg>
               </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Spatial Sound Mixer: drag orbs toward center to make a sound louder -->
+        <div class="screen" id="screen-mixer">
+          <div class="mixer-top">
+            <div class="top-nav">
+              <button type="button" class="back-btn" id="mixerBackBtn" aria-label="Return to listening">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+              </button>
+              <div class="brand-logo">att<span class="brand-u">u</span>ne</div>
+              <button type="button" id="mixerSaveBtn" class="mixer-favorite" title="Save Soundscape" aria-label="Save Soundscape" aria-pressed="false">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.4 5.5a5.4 5.4 0 0 0-7.7 0l-.7.7-.7-.7a5.4 5.4 0 0 0-7.7 7.7l8.4 8.2 8.4-8.2a5.4 5.4 0 0 0 0-7.7Z"/></svg>
+              </button>
+            </div>
+            <div class="mixer-subtitle">Customize your Soundscape</div>
+            <h1 class="mixer-heading">Sound Mixer</h1>
+          </div>
+          <div class="mixer-stage">
+            <div class="spatial-mixer-board" id="spatialMixerBoard" aria-label="Sound mixer. Move sounds toward center for louder volume.">
+              <div class="mixer-ring"></div><div class="mixer-ring middle"></div><div class="mixer-ring inner"></div>
+              <div class="mixer-center" aria-hidden="true"></div>
+              <div class="mixer-tracks" id="mixerTracks"></div>
+            </div>
+          </div>
+          <div class="mixer-bottom">
+            <div class="mixer-volume-hint" id="mixerTrackDetail" aria-live="polite">Drag sounds closer to the center for more volume</div>
+            <div class="mixer-session-state" id="mixerPlaybackStatus">Soundscape Playing</div>
+            <div class="mixer-session-subtext">Personalized listening</div>
+            <div class="mixer-control-bar">
+              <button type="button" class="mixer-control-side" id="mixerTimerBtn" aria-label="Set session timer" title="Timer">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+              </button>
+              <button type="button" class="mixer-control-main" id="mixerPlayPauseBtn" aria-label="Pause soundscape" title="Play or pause"></button>
+              <button type="button" class="mixer-control-side" id="mixerDoneBtn" aria-label="Return to listening" title="Done mixing">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/><path d="M8 4v6M15 9v6M11 14v6"/></svg>
+              </button>
             </div>
           </div>
         </div>

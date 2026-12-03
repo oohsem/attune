@@ -1,11 +1,16 @@
-/* =================================================================
-       GLOBAL STATE & AUDIO ENGINE
-       ================================================================= */
+import { createSoundscapeHome } from './soundscape-home.js';
+import { AUDIO_CATALOG, AUDIO_BY_ID } from './audio-catalog.js';
+import { setupSpatialMixer } from './spatial-mixer.js';
+import { SOUND_GROUPS, generateThemeMix } from './soundscape-generator.js';
+
+
+       //GLOBAL STATE & AUDIO ENGINE
+
     const State = {
       currentScreen: 'screen-home',
       selectedMode: null, // 'focus' | 'relax'
       entryType: null,    // 'quick' | 'custom'
-      selectedSoundGroupIds: new Set(),
+      selectedSoundObjects: new Map(), // id -> sound item
       activeAudioLayers: [],
       isPlaying: false,
       timerSeconds: 0,
@@ -13,7 +18,11 @@
       previewNode: null,
       previewSoundId: null,
       returnScreen: 'screen-home',
+      currentPreset: null,
+      currentSessionSounds: [],
+      createExpanded: false,
     };
+    let spatialMixer = null;
 
     // Default Sample Dataset (Replaces immediately when uploaded)
     const AudioDataset = {
@@ -132,33 +141,82 @@
       return { sources: [osc1, osc2], gain };
     }
 
+    // Each of these named sample types has a real recording in audio-dataset.zip.
+    // The Fire tile has no matching MP3 in the dataset and remains synthesized.
+    const DEFAULT_BUNDLED_TRACK = {
+      rain: 'amber-footpath-17-rain',
+      wind: 'amber-footpath-03-wind',
+      water: 'ancient-canopy-01-water-stream',
+      birds: 'ancient-canopy-13-birds',
+      thunder: 'amber-footpath-01-distant-thunder',
+      drone: 'distant-reverie-05-pad',
+      crickets: 'open-pasture-19-crickets',
+      rustle: 'amber-footpath-19-rustling-leaves'
+    };
+
+    function resolveBundledTrack(item) {
+      if (!item || typeof item !== 'object') return null;
+      // Named individual tracks take precedence over synthType fallbacks.
+      return AUDIO_BY_ID.get(item.audioId) ||
+        AUDIO_BY_ID.get(DEFAULT_BUNDLED_TRACK[item.synthType]) || null;
+    }
+
+    function playBundledLayer(track) {
+      const ctx = getAudioContext();
+      const audio = new Audio(track.src);
+      audio.loop = true;
+      audio.preload = 'auto';
+      const source = ctx.createMediaElementSource(audio);
+      const gain = ctx.createGain();
+      // Conservative starting level: multiple recordings will be mixed.
+      let normalizedVolume = 0.5;
+      gain.gain.value = normalizedVolume * 0.5;
+      source.connect(gain);
+      gain.connect(ctx.destination);
+
+      let stopped = false;
+      audio.addEventListener('error', () => {
+        if (!stopped) showToast('Audio missing: check public/audio-dataset');
+        console.error('Cannot load bundled audio:', track.src);
+      });
+      audio.play().catch(error => {
+        if (!stopped) console.warn('Unable to play bundled audio:', track.src, error);
+      });
+
+      return {
+        id: track.id,
+        name: track.name,
+        stop: () => {
+          if (stopped) return;
+          stopped = true;
+          audio.pause();
+          audio.removeAttribute('src');
+          audio.load();
+          source.disconnect();
+          gain.disconnect();
+        },
+        pause: () => audio.pause(),
+        resume: () => audio.play().catch(error => console.warn(error)),
+        setVolume: value => {
+          const level = Math.max(0, Math.min(1, Number(value) || 0));
+          normalizedVolume = level;
+          gain.gain.setTargetAtTime(level * 0.5, ctx.currentTime, 0.03);
+        },
+        getVolume: () => normalizedVolume
+      };
+    }
+
     // Play a single audio layer (either from uploaded MP3 file or built-in generator)
     function playAudioLayer(fileOrItem, isFrequency = false, mode = 'focus') {
       const ctx = getAudioContext();
+      // Built-in MP3s take priority over synthetic placeholders.
+      // Frequency generators are intentionally handled by the existing branch.
+      if (!isFrequency) {
+        const bundled = resolveBundledTrack(fileOrItem);
+        if (bundled) return playBundledLayer(bundled);
+      }
 
-      if (typeof fileOrItem === 'string') {
-        const audio = new Audio(fileOrItem);
-        audio.loop = true;
-        const source = ctx.createMediaElementSource(audio);
-        const gainNode = ctx.createGain();
-        gainNode.gain.value = 0.55;
-        source.connect(gainNode);
-        gainNode.connect(ctx.destination);
-        audio.play().catch(e => console.warn(e));
-
-        return {
-          stop: () => {
-            audio.pause();
-            audio.currentTime = 0;
-            audio.removeAttribute('src');
-            audio.load();
-            source.disconnect();
-            gainNode.disconnect();
-          },
-          pause: () => audio.pause(),
-          resume: () => audio.play().catch(e => {})
-        };
-      } else if (fileOrItem && fileOrItem instanceof File) {
+      if (fileOrItem && fileOrItem instanceof File) {
         // Uploaded MP3 file
         const audio = new Audio();
         const objectUrl = URL.createObjectURL(fileOrItem);
@@ -166,7 +224,8 @@
         audio.loop = true;
         const source = ctx.createMediaElementSource(audio);
         const gainNode = ctx.createGain();
-        gainNode.gain.value = isFrequency ? 0.35 : 0.65;
+        let normalizedVolume = isFrequency ? 0.35 : 0.65;
+        gainNode.gain.value = normalizedVolume;
         source.connect(gainNode);
         gainNode.connect(ctx.destination);
         audio.play().catch(e => console.warn(e));
@@ -182,7 +241,12 @@
             gainNode.disconnect();
           },
           pause: () => audio.pause(),
-          resume: () => audio.play().catch(e => {})
+          resume: () => audio.play().catch(e => {}),
+          setVolume: value => {
+            normalizedVolume = Math.max(0, Math.min(1, Number(value) || 0));
+            gainNode.gain.setTargetAtTime(normalizedVolume, ctx.currentTime, 0.03);
+          },
+          getVolume: () => normalizedVolume
         };
       } else if (fileOrItem && fileOrItem.file instanceof File) {
         // Sound object with real file
@@ -201,19 +265,26 @@
           const synth = createSynthLayer(ctx, (fileOrItem && fileOrItem.synthType) || 'rain');
           synth.gain.connect(ctx.destination);
           const startingVolume = synth.gain.gain.value;
+          let normalizedVolume = 0.5;
+          let paused = false;
           return {
             stop: () => { try { synth.source.stop(); } catch(e){} synth.gain.disconnect(); },
-            pause: () => { synth.gain.gain.value = 0; },
-            resume: () => { synth.gain.gain.value = startingVolume; }
+            pause: () => { paused = true; synth.gain.gain.value = 0; },
+            resume: () => { paused = false; synth.gain.gain.value = startingVolume * normalizedVolume * 2; },
+            setVolume: value => {
+              normalizedVolume = Math.max(0, Math.min(1, Number(value) || 0));
+              if (!paused) synth.gain.gain.setTargetAtTime(startingVolume * normalizedVolume * 2, ctx.currentTime, 0.03);
+            },
+            getVolume: () => normalizedVolume
           };
         }
       }
     }
 
 
-    /* =================================================================
-       ROUTING & NAVIGATION
-       ================================================================= */
+
+    //ROUTING & NAVIGATION
+
     function navigateTo(screenId) {
       stopPreview();
       document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
@@ -221,6 +292,8 @@
       if (target) {
         target.classList.add('active');
         State.currentScreen = screenId;
+        if (screenId === 'screen-home') soundscapeHome.renderHome();
+        if (screenId === 'screen-library') soundscapeHome.renderLibrary();
       }
     }
 
@@ -231,216 +304,89 @@
       setTimeout(() => t.classList.remove('visible'), 2400);
     }
 
-    /* =================================================================
-       SCREEN 1 — HOME
-       ================================================================= */
-    let DatasetManifest = {};
 
-    const SoundGroups = [
-      {
-        id: 'nature',
-        name: 'Nature & Wildlife',
-        scenes: ['Amber Footpath', 'Ancient Canopy', 'Hollow Grove', 'Lantern Courtyard', 'Open Pasture', 'Twilight Chorus', 'Wetland Chorus']
-      },
-      {
-        id: 'water',
-        name: 'Water & Coast',
-        scenes: ['Atlantic Reach', 'Cascading Veil', 'Coastal Crossroads', 'Silver Tributary']
-      },
-      {
-        id: 'weather',
-        name: 'Rain & Storm',
-        scenes: ['Tempest Shelter', 'Amber Footpath', 'Ancient Canopy', 'Atlantic Reach']
-      },
-      {
-        id: 'ambient',
-        name: 'Ambient Worlds',
-        scenes: ['Distant Reverie', 'Inner Haven', 'Pelagic Drift', 'Stone Vault']
-      },
-      {
-        id: 'tones',
-        name: 'Focus & Tones',
-        scenes: ['Ivory Afterglow', 'Resonant Ladder', 'Spectral Haze', 'Twin Currents']
-      }
-    ];
-    const SavedSoundscapesStorageKey = 'attune.savedSoundscapes';
-    const validSoundGroupIds = new Set(SoundGroups.map(group => group.id));
-    let SavedSoundscapes = [];
+      // SCREEN 1 — HOME
 
+    // Real, one-tap soundscapes on the home screen.
+    // These use the current synthesis fallback until licensed MP3 assets are bundled.
     const HomePresets = {
-      focus: { title: 'Deep Focus', mode: 'focus', scenes: ['Resonant Ladder', 'Twin Currents', 'Spectral Haze', 'Ivory Afterglow', 'Stone Vault'] },
-      relax: { title: 'Deep Relax', mode: 'relax', scenes: ['Distant Reverie', 'Inner Haven', 'Ivory Afterglow', 'Pelagic Drift'] },
-      rain: { title: 'Gentle Rain', mode: 'relax', scenes: ['Tempest Shelter', 'Cascading Veil', 'Ancient Canopy', 'Lantern Courtyard'] },
-      wind: { title: 'Soft Wind', mode: 'relax', scenes: ['Amber Footpath', 'Hollow Grove', 'Open Pasture', 'Lantern Courtyard'] },
-      water: { title: 'Flowing Water', mode: 'relax', scenes: ['Cascading Veil', 'Silver Tributary', 'Wetland Chorus', 'Open Pasture'] },
-      storm: { title: 'Rain & Thunder', mode: 'relax', scenes: ['Tempest Shelter', 'Atlantic Reach', 'Cascading Veil'] },
-      ambient: { title: 'Ambient Calm', mode: 'relax', scenes: ['Distant Reverie', 'Pelagic Drift', 'Spectral Haze', 'Inner Haven'] }
+      focus: { title: 'Deep Focus', mode: 'focus', types: ['wind', 'water', 'rain', 'drone'] },
+      relax: { title: 'Deep Relax', mode: 'relax', types: ['wind', 'water', 'rain'] },
+      rain: { title: 'Gentle Rain', mode: 'relax', types: ['rain'] },
+      wind: { title: 'Soft Wind', mode: 'relax', types: ['wind'] },
+      water: { title: 'Flowing Water', mode: 'relax', types: ['water'] },
+      storm: { title: 'Rain & Thunder', mode: 'relax', types: ['rain', 'thunder'] },
+      ambient: { title: 'Ambient Calm', mode: 'relax', types: ['drone', 'wind'] }
     };
 
-    function randomItem(items) {
-      return items[Math.floor(Math.random() * items.length)];
-    }
-
-    function shuffleItems(items) {
-      const shuffled = [...items];
-      for (let i = shuffled.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    // Delegate Home taps so newly saved mixes and Soundprint recommendations play instantly.
+    document.getElementById('screen-home').addEventListener('click', event => {
+      const hex = event.target.closest('.home-preset');
+      if (!hex) return;
+      if (hex.dataset.savedId) {
+        const saved = soundscapeHome.getById(hex.dataset.savedId);
+        if (saved) playSavedSoundscape(saved);
+        return;
       }
-      return shuffled;
-    }
-
-    function getRandomPresetFiles(preset) {
-      return shuffleItems(preset.scenes).slice(0, 3).map(scene => {
-        const sceneFiles = DatasetManifest[scene] || [];
-        if (sceneFiles.length === 0) return null;
-        return `/${encodeURIComponent(scene)}/mp3/${encodeURIComponent(randomItem(sceneFiles))}`;
-      }).filter(Boolean);
-    }
-
-    function loadSavedSoundscapes() {
-      try {
-        const saved = JSON.parse(localStorage.getItem(SavedSoundscapesStorageKey) || '[]');
-        if (!Array.isArray(saved)) return [];
-        return saved.filter(item =>
-          item &&
-          typeof item.id === 'string' &&
-          Array.isArray(item.groupIds) &&
-          item.groupIds.some(id => validSoundGroupIds.has(id))
-        ).map(item => {
-          const groupIds = item.groupIds.filter(id => validSoundGroupIds.has(id));
-          const validScenes = Array.isArray(item.scenes)
-            ? item.scenes.filter(scene => SoundGroups.some(group => group.scenes.includes(scene)))
-            : [];
-          const scenes = validScenes.length > 0 ? validScenes : getRandomScenesForGroups(groupIds);
-          return {
-            ...item,
-            name: typeof item.name === 'string' ? item.name : generateSceneBasedName(scenes),
-            groupIds,
-            scenes
-          };
-        }).filter(item => item.scenes.length > 0);
-      } catch (error) {
-        console.error('Could not load saved soundscapes.', error);
-        return [];
+      if (hex.dataset.recommendationId) {
+        const suggestion = soundscapeHome.getRecommendation(hex.dataset.recommendationId);
+        if (suggestion) playRecommendedSoundscape(suggestion);
+        return;
       }
-    }
+      const preset = HomePresets[hex.dataset.preset];
+      if (!preset) return;
+      State.selectedMode = preset.mode;
+      State.returnScreen = 'screen-home';
+      State.currentPreset = hex.dataset.preset;
+      State.currentSessionSounds = preset.types.map(type => ({
+        name: type[0].toUpperCase() + type.slice(1), synthType: type
+      }));
+      initListeningScreen(preset.title, preset.mode);
+      preset.types.forEach(type => State.activeAudioLayers.push(playAudioLayer({ synthType: type })));
+      syncFavoriteButton();
+    });
 
-    function getRandomScenesForGroups(groupIds) {
-      const selectedScenes = new Set();
-      groupIds.forEach(groupId => {
-        const group = SoundGroups.find(item => item.id === groupId);
-        if (!group) return;
-
-        const availableScenes = group.scenes.filter(scene => (DatasetManifest[scene] || []).length > 0);
-        if (availableScenes.length === 0) return;
-
-        const sceneCount = Math.min(availableScenes.length, Math.floor(Math.random() * 3) + 2);
-        shuffleItems(availableScenes).slice(0, sceneCount).forEach(scene => selectedScenes.add(scene));
-      });
-      return [...selectedScenes];
-    }
-
-    function generateSceneBasedName(scenes) {
-      const sceneWords = shuffleItems(scenes)
-        .map(scene => scene.split(/\s+/).at(-1))
-        .filter((word, index, words) => words.indexOf(word) === index);
-      if (sceneWords.length === 0) return 'New Soundscape';
-      if (sceneWords.length === 1) return `${sceneWords[0]} Mix`;
-      return `${sceneWords[0]} & ${sceneWords[1]}`;
-    }
-
-    function getRandomSceneFiles(scenes) {
-      return scenes.map(scene => {
-        const sceneFiles = DatasetManifest[scene] || [];
-        if (sceneFiles.length === 0) return null;
-        const fileName = randomItem(sceneFiles);
-        return `/${encodeURIComponent(scene)}/mp3/${encodeURIComponent(fileName)}`;
-      }).filter(Boolean);
-    }
-
-    function playSoundscape(title, mode, files) {
+    function playMixFromHome(title, mode, sounds, savedId = null) {
       State.selectedMode = mode;
       State.returnScreen = 'screen-home';
+      State.currentPreset = null;
+      // Do not mutate a stored Soundscape while changing mixer volumes.
+      State.currentSessionSounds = sounds.map(sound => ({ ...sound }));
       initListeningScreen(title, mode);
-      files.forEach(url => State.activeAudioLayers.push(playAudioLayer(url, false)));
+      State.currentSessionSounds.forEach(sound => {
+        const layer = playAudioLayer(sound);
+        layer.setVolume?.(Number.isFinite(sound.volume) ? sound.volume : 0.5);
+        State.activeAudioLayers.push(layer);
+      });
+      if (savedId) soundscapeHome.markPlayed(savedId);
+      syncFavoriteButton();
+    }
+    function playSavedSoundscape(saved) {
+      playMixFromHome(saved.title, saved.mode, saved.sounds, saved.id);
+    }
+    function playRecommendedSoundscape(recommendation) {
+      playMixFromHome(recommendation.title, recommendation.mode, recommendation.sounds);
     }
 
-    function renderHomeSoundscapes() {
-      const container = document.getElementById('homeSoundscapeHexes');
-      if (!container) return;
-      container.innerHTML = '';
-
-      const tiles = [
-        ...Object.entries(HomePresets).map(([id, preset]) => ({ id, ...preset, type: 'preset' })),
-        ...SavedSoundscapes.map(soundscape => ({
-          ...soundscape,
-          id: soundscape.id,
-          title: soundscape.name,
-          type: 'saved'
-        }))
-      ];
-
-      let tileIndex = 0;
-      let row = 0;
-      while (tileIndex < tiles.length) {
-        const positions = row % 2 === 0 ? [41, 123] : [0, 82, 164];
-        const rowCount = Math.min(positions.length, tiles.length - tileIndex);
-        for (let column = 0; column < rowCount; column++) {
-          const tile = tiles[tileIndex];
-          const button = document.createElement('button');
-          button.type = 'button';
-          button.className = `hex-card ${tile.type === 'saved' ? 'saved-soundscape-hex' : 'home-preset'}`;
-          button.setAttribute('aria-label', `Play ${tile.title} soundscape`);
-          button.title = tile.title;
-          button.style.left = `${positions[column]}px`;
-          button.style.top = `${row * 70.5}px`;
-
-          const label = document.createElement('span');
-          label.textContent = tile.title;
-          button.appendChild(label);
-
-          button.addEventListener('click', () => {
-            if (tile.type === 'saved') {
-              playSoundscape(tile.title, tile.mode || 'relax', getRandomSceneFiles(tile.scenes));
-            } else {
-              playSoundscape(tile.title, tile.mode, getRandomPresetFiles(tile));
-            }
-          });
-          container.appendChild(button);
-          tileIndex++;
+    document.querySelectorAll('.home-create').forEach(button => {
+      button.addEventListener('click', () => {
+        const choice = button.dataset.create;
+        if (choice === 'focus' || choice === 'relax') {
+          selectMode(choice);
+          navigateTo('screen-entry-type');
+        } else {
+          navigateTo('screen-mode');
         }
-        row++;
-      }
+      });
+    });
 
-      container.style.height = `${Math.max(235, (row - 1) * 70.5 + 94)}px`;
-    }
-
-    async function loadDatasetManifest() {
-      try {
-        const response = await fetch('/audio-dataset-manifest.json');
-        if (!response.ok) throw new Error(`Manifest request failed: ${response.status}`);
-        DatasetManifest = await response.json();
-      } catch (error) {
-        console.error('Could not load the audio dataset manifest.', error);
-        DatasetManifest = {};
-      }
-      SavedSoundscapes = loadSavedSoundscapes();
-      renderHomeSoundscapes();
-      if (State.currentScreen === 'screen-sound-selection') renderSoundSelectionUI();
-    }
-
+    // Keep the original bottom navigation buttons functional for now.
     document.querySelectorAll('.hex-trigger').forEach(button => {
       button.addEventListener('click', () => navigateTo('screen-mode'));
     });
 
-    document.querySelector('.create-soundscape-trigger').addEventListener('click', openSoundscapeBuilder);
+       //SCREEN 2 — FOCUS / RELAX
 
-    loadDatasetManifest();
-
-    /* =================================================================
-       SCREEN 2 — FOCUS / RELAX
-       ================================================================= */
     const focusCard = document.getElementById('focusModeCard');
     const relaxCard = document.getElementById('relaxModeCard');
     const modeStartBtn = document.getElementById('modeStartBtn');
@@ -464,9 +410,9 @@
       navigateTo('screen-entry-type');
     });
 
-    /* =================================================================
-       SCREEN 3 — QUICK START / CHOOSE MY SOUNDS
-       ================================================================= */
+
+       //SCREEN 3 — QUICK START / CHOOSE MY SOUNDS
+
     const quickStartCard = document.getElementById('quickStartChoiceCard');
     const customSoundsCard = document.getElementById('customSoundsChoiceCard');
     const entryTypeStartBtn = document.getElementById('entryTypeStartBtn');
@@ -495,16 +441,16 @@
       }
     });
 
-    /* =================================================================
-       SCREEN 4 — DYNAMIC SOUND SELECTION
-       ================================================================= */
+       //SCREEN 4 — DYNAMIC SOUND SELECTION
     const categoriesAccordionEl = document.getElementById('soundCategoriesAccordion');
-    const saveSoundscapeBtn = document.getElementById('saveSoundscapeBtn');
+    const soundSelectStartBtn = document.getElementById('soundSelectStartBtn');
 
-    function updateSaveSoundscapeButton() {
-      const canSave = State.selectedSoundGroupIds.size > 0;
-      saveSoundscapeBtn.disabled = !canSave;
-      saveSoundscapeBtn.classList.toggle('disabled', !canSave);
+    function updateSoundSelectionStartButton() {
+      if (State.selectedSoundObjects.size > 0) {
+        soundSelectStartBtn.classList.remove('disabled');
+      } else {
+        soundSelectStartBtn.classList.add('disabled');
+      }
     }
 
     function escapeHTML(value) {
@@ -515,48 +461,79 @@
 
     function renderSoundSelectionUI() {
       categoriesAccordionEl.innerHTML = '';
-      const availableGroups = SoundGroups.map(group => ({
-        ...group,
-        availableScenes: group.scenes.filter(scene => (DatasetManifest[scene] || []).length > 0)
-      })).filter(group => group.availableScenes.length > 0);
 
-      if (availableGroups.length === 0) {
-        categoriesAccordionEl.innerHTML = '<p class="sound-groups-empty">The audio dataset could not be loaded.</p>';
-        updateSaveSoundscapeButton();
-        return;
-      }
+      AudioDataset.categories.forEach((cat, index) => {
+        const card = document.createElement('div');
+        card.className = 'accordion-card' + (index === 0 ? ' expanded' : '');
 
-      availableGroups.forEach(group => {
-        const card = document.createElement('label');
-        card.className = 'sound-group-card';
         card.innerHTML = `
-          <input class="sound-group-checkbox" type="checkbox" value="${escapeHTML(group.id)}" ${State.selectedSoundGroupIds.has(group.id) ? 'checked' : ''}>
-          <span class="sound-group-checkmark" aria-hidden="true"></span>
-          <span class="sound-group-name">${escapeHTML(group.name)}</span>
+          <div class="accordion-header">
+            <div class="header-left">
+              <div class="category-icon">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22v-8"/><path d="M5 8c0 4 7 6 7 6s7-2 7-6a7 7 0 0 0-14 0Z"/></svg>
+              </div>
+              <div class="cat-name">${escapeHTML(cat.name)}</div>
+            </div>
+            <div class="chevron-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+            </div>
+          </div>
+          <div class="accordion-content"></div>
         `;
 
-        const checkbox = card.querySelector('.sound-group-checkbox');
-        card.classList.toggle('selected', checkbox.checked);
-        checkbox.addEventListener('change', () => {
-          if (checkbox.checked) {
-            State.selectedSoundGroupIds.add(group.id);
-          } else {
-            State.selectedSoundGroupIds.delete(group.id);
-          }
-          card.classList.toggle('selected', checkbox.checked);
-          updateSaveSoundscapeButton();
+        const contentEl = card.querySelector('.accordion-content');
+
+        cat.sounds.forEach(sound => {
+          const isSelected = State.selectedSoundObjects.has(sound.id);
+          const row = document.createElement('div');
+          row.className = 'sound-item-row';
+          row.innerHTML = `
+            <div class="sound-row-left" data-sound-id="${escapeHTML(sound.id)}">
+              <div class="checkbox-bubble ${isSelected ? 'checked' : ''}">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#041221" stroke-width="3.5" stroke-linecap="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+              </div>
+              <span class="sound-label">${escapeHTML(sound.name)}</span>
+            </div>
+            <button class="preview-play-btn" data-preview-id="${escapeHTML(sound.id)}" title="Preview Sound">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+                <polygon points="5 3 19 12 5 21 5 3"></polygon>
+              </svg>
+            </button>
+          `;
+
+          // Checkbox toggle
+          const rowLeft = row.querySelector('.sound-row-left');
+          rowLeft.addEventListener('click', () => {
+            const bubble = rowLeft.querySelector('.checkbox-bubble');
+            if (State.selectedSoundObjects.has(sound.id)) {
+              State.selectedSoundObjects.delete(sound.id);
+              bubble.classList.remove('checked');
+            } else {
+              State.selectedSoundObjects.set(sound.id, sound);
+              bubble.classList.add('checked');
+            }
+            updateSoundSelectionStartButton();
+          });
+
+          // Preview toggle
+          const previewBtn = row.querySelector('.preview-play-btn');
+          previewBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            togglePreview(sound, previewBtn);
+          });
+
+          contentEl.appendChild(row);
         });
+
+        // Toggle Accordion expansion
+        card.querySelector('.accordion-header').addEventListener('click', () => {
+          card.classList.toggle('expanded');
+        });
+
         categoriesAccordionEl.appendChild(card);
       });
 
-      updateSaveSoundscapeButton();
-    }
-
-    function openSoundscapeBuilder() {
-      State.selectedMode = 'relax';
-      State.selectedSoundGroupIds.clear();
-      renderSoundSelectionUI();
-      navigateTo('screen-sound-selection');
+      updateSoundSelectionStartButton();
     }
 
     // Audio Preview
@@ -591,45 +568,17 @@
 
     document.getElementById('soundSelectBackBtn').addEventListener('click', () => {
       stopPreview();
-      navigateTo('screen-home');
+      navigateTo('screen-entry-type');
     });
 
-    saveSoundscapeBtn.addEventListener('click', () => {
-      const groupIds = [...State.selectedSoundGroupIds];
-      if (groupIds.length === 0) return;
-      const scenes = getRandomScenesForGroups(groupIds);
-      if (scenes.length === 0) {
-        showToast('No audio scenes found for that selection.');
-        return;
-      }
-
-      const soundscape = {
-        id: crypto.randomUUID(),
-        name: generateSceneBasedName(scenes),
-        groupIds,
-        scenes,
-        mode: State.selectedMode || 'relax'
-      };
-      const updatedSoundscapes = [...SavedSoundscapes, soundscape];
-      try {
-        localStorage.setItem(SavedSoundscapesStorageKey, JSON.stringify(updatedSoundscapes));
-      } catch (error) {
-        console.error('Could not save this soundscape.', error);
-        showToast('Could not save soundscape.');
-        return;
-      }
-
-      SavedSoundscapes = updatedSoundscapes;
-      renderHomeSoundscapes();
-      State.selectedSoundGroupIds.clear();
-      updateSaveSoundscapeButton();
-      navigateTo('screen-home');
-      showToast(`${soundscape.name} saved to Home.`);
+    soundSelectStartBtn.addEventListener('click', () => {
+      if (State.selectedSoundObjects.size === 0) return;
+      stopPreview();
+      startCustomSoundscape();
     });
 
-    /* =================================================================
-       SCREEN 5 — LISTENING SESSION
-       ================================================================= */
+
+       //SCREEN 5 — LISTENING SESSION
     function stopAllActiveAudio() {
       State.activeAudioLayers.forEach(l => l.stop());
       State.activeAudioLayers = [];
@@ -642,6 +591,7 @@
 
     function initListeningScreen(title, mode) {
       stopAllActiveAudio();
+      syncFavoriteButton();
 
       document.getElementById('nowListeningTitle').textContent = title;
       document.getElementById('listeningPersonalizedText').textContent =
@@ -650,17 +600,20 @@
       // 1. Add Focus OR Relax Frequency Layer
       const freqFile = mode === 'focus' ? AudioDataset.focusFrequencyFile : AudioDataset.relaxFrequencyFile;
       const freqLayer = playAudioLayer(freqFile, true, mode);
+      freqLayer.isFrequency = true; // keep the baseline tone out of the user mixer
       State.activeAudioLayers.push(freqLayer);
 
       State.isPlaying = true;
       updatePlayerUI();
 
+      soundscapeHome.recordListen(mode, State.currentSessionSounds);
       navigateTo('screen-listening');
     }
 
     // Quick Start Flow: 5 files + Focus/Relax frequency
     function startQuickStartSoundscape() {
       State.returnScreen = 'screen-entry-type';
+      State.currentSessionSounds = ['wind', 'water', 'rain', 'thunder', 'drone'].map(type => ({ name: type, synthType: type }));
       const mode = State.selectedMode || 'focus';
       const title = mode === 'focus' ? 'Deep Focus' : 'Deep Relax';
       initListeningScreen(title, mode);
@@ -676,6 +629,20 @@
           State.activeAudioLayers.push(layer);
         });
       }
+    }
+
+    // Choose My Sounds Flow: All selected sounds + Focus/Relax frequency
+    function startCustomSoundscape() {
+      State.returnScreen = 'screen-sound-selection';
+      State.currentSessionSounds = Array.from(State.selectedSoundObjects.values()).map(sound => ({ name: sound.name, synthType: sound.synthType || 'rain' }));
+      const mode = State.selectedMode || 'focus';
+      const title = mode === 'focus' ? 'Focus Soundscape' : 'Relax Soundscape';
+      initListeningScreen(title, mode);
+
+      State.selectedSoundObjects.forEach(soundItem => {
+        const layer = playAudioLayer(soundItem.file || soundItem, false);
+        State.activeAudioLayers.push(layer);
+      });
     }
 
     // Player Controls
@@ -702,6 +669,7 @@
         listeningStateLabel.textContent = 'Paused';
         listeningWaveWrap.classList.add('paused');
       }
+      spatialMixer?.syncPlayback();
     }
 
     masterPlayPauseBtn.addEventListener('click', () => {
@@ -721,9 +689,7 @@
       navigateTo(State.returnScreen || 'screen-home');
     });
 
-    document.getElementById('mixerBtn').addEventListener('click', () => {
-      showToast('Sound mixing coming soon.');
-    });
+    document.getElementById('mixerBtn').addEventListener('click', () => spatialMixer.open());
 
     /* =================================================================
        TIMER MODAL
@@ -779,9 +745,9 @@
       timerBadge.textContent = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
     }
 
-    /* =================================================================
-       DEV CONFIGURATION PANEL
-       ================================================================= */
+
+       //DEV CONFIGURATION PANEL
+
     const devModal = document.getElementById('devModalBackdrop');
     document.getElementById('openDevPanelBtn').addEventListener('click', () => devModal.classList.add('open'));
     document.getElementById('closeDevModalCross').addEventListener('click', () => devModal.classList.remove('open'));
@@ -836,7 +802,7 @@
         });
 
         // Reset previous selections to avoid stale IDs
-        State.selectedSoundGroupIds.clear();
+        State.selectedSoundObjects.clear();
         document.getElementById('datasetStatus').textContent = `Loaded (${sceneMap.size} scenes)`;
       }
     });
@@ -864,6 +830,230 @@
         AudioDataset.quickStartFiles = files;
         document.getElementById('quickStartStatus').textContent = `${files.length}/5 Ready`;
       }
+    });
+
+
+       //PHASE 2 — FIGMA HOME, CREATE, AND SAVED SOUNDSCAPES
+
+    const DEFAULT_CREATE_SOUNDS = [
+      { id: 'rain', name: 'Rain', synthType: 'rain', palette: 'rain', symbol: '☂' },
+      { id: 'ocean', name: 'Ocean', synthType: 'water', palette: 'ocean', symbol: '≈' },
+      { id: 'forest', name: 'Forest', synthType: 'wind', palette: 'forest', symbol: '♧' },
+      { id: 'stream', name: 'Stream', synthType: 'water', palette: 'stream', symbol: '≈' },
+      { id: 'birds', name: 'Birds', synthType: 'birds', palette: 'birds', symbol: '♪' },
+      { id: 'wind', name: 'Wind', synthType: 'wind', palette: 'wind', symbol: '≋' },
+      { id: 'piano', name: 'Piano', synthType: 'drone', palette: 'piano', symbol: '♫' },
+      { id: 'fire', name: 'Fire', synthType: 'rustle', palette: 'fire', symbol: '♨' },
+      { id: 'night', name: 'Night', synthType: 'crickets', palette: 'night', symbol: '☾' },
+      { id: 'thunder', name: 'Thunder', synthType: 'thunder', palette: 'rain', symbol: 'ϟ' },
+      { id: 'meadow', name: 'Meadow', synthType: 'birds', palette: 'forest', symbol: '✿' },
+      { id: 'ambient', name: 'Ambient', synthType: 'drone', palette: 'night', symbol: '◌' }
+    ];
+    // Map the familiar Figma tiles to recordings that actually exist.
+    const CREATE_TILE_TRACKS = {
+      rain: 'amber-footpath-17-rain',
+      ocean: 'coastal-crossroads-01-ocean-waves',
+      forest: 'amber-footpath-09-forest-tone',
+      stream: 'ancient-canopy-01-water-stream',
+      birds: 'ancient-canopy-13-birds',
+      wind: 'amber-footpath-03-wind',
+      piano: 'ivory-afterglow-07-mono-piano',
+      night: 'twilight-chorus-01-insects',
+      thunder: 'amber-footpath-01-distant-thunder',
+      meadow: 'open-pasture-17-grass-wind',
+      ambient: 'distant-reverie-05-pad'
+      // Fire has no equivalent file; it uses the procedural fallback for now.
+    };
+    DEFAULT_CREATE_SOUNDS.forEach(sound => {
+      sound.audioId = CREATE_TILE_TRACKS[sound.id] || null;
+      // No fire recording exists in the dataset. Use synthetic sound, not leaves.
+      if (sound.id === 'fire') sound.synthType = 'fire';
+    });
+
+    // Search unlocks every one of the 400 recordings, without crowding the default UI.
+    const librarySounds = AUDIO_CATALOG.map(track => ({
+      id: track.id,
+      name: `${track.name} ${String(track.take).padStart(2, '0')}`,
+      collection: track.collection,
+      audioId: track.id,
+      synthType: 'drone',
+      palette: 'night',
+      symbol: '♪'
+    }));
+    const allCreateSounds = [...DEFAULT_CREATE_SOUNDS, ...librarySounds];
+    const createSoundById = new Map(allCreateSounds.map(sound => [sound.id, sound]));
+
+    // Generate four real recordings from one of the five themed collection groups.
+    // This leaves the existing nine-tile custom selection and mixer untouched.
+    const quickMixTheme = document.getElementById('quickMixTheme');
+    const quickMixBtn = document.getElementById('quickMixBtn');
+    quickMixBtn.addEventListener('click', () => {
+      const group = SOUND_GROUPS.find(item => item.id === quickMixTheme.value);
+      const tracks = generateThemeMix(quickMixTheme.value, AUDIO_CATALOG);
+      if (!tracks.length) {
+        showToast('No recordings found for this theme.');
+        return;
+      }
+      State.selectedMode = createMode;
+      State.currentPreset = null;
+      State.returnScreen = 'screen-create';
+      State.currentSessionSounds = tracks.map(track => ({
+        name: track.name,
+        audioId: track.id,
+        synthType: 'drone',
+        volume: 0.5
+      }));
+      initListeningScreen(`${group.name} Mix`, createMode);
+      tracks.forEach(track => State.activeAudioLayers.push(playAudioLayer({ audioId: track.id })));
+      syncFavoriteButton();
+    });
+
+    const createSearchInput = document.getElementById('createSearch');
+    const createSoundGrid = document.getElementById('createSoundGrid');
+    const createStartButton = document.getElementById('startCreateBtn');
+    const createSelectedCount = document.getElementById('createSelectedCount');
+
+    // Preselect three sounds to demonstrate the mixing workflow.
+    const createSelection = new Set(['rain', 'birds', 'wind']);
+    let createMode = 'relax';
+
+    function goToCreate(focusSearch = false) {
+      State.createPage = 0;
+      createSearchInput.value = '';
+      document.getElementById('showMoreSoundsBtn').innerHTML = 'See more <span aria-hidden="true">→</span>';
+      renderCreateSounds();
+      navigateTo('screen-create');
+      if (focusSearch) createSearchInput.focus();
+    }
+    document.getElementById('navCreate').addEventListener('click', () => goToCreate());
+    document.getElementById('navSounds').addEventListener('click', () => goToCreate(true));
+    document.getElementById('navHome').addEventListener('click', () => navigateTo('screen-home'));
+    document.getElementById('createBackBtn').addEventListener('click', () => navigateTo('screen-home'));
+    createSearchInput.addEventListener('input', () => { State.createPage = 0; renderCreateSounds(); });
+    document.getElementById('showMoreSoundsBtn').addEventListener('click', () => {
+      const query = createSearchInput.value.trim().toLowerCase();
+      const matches = query
+        ? allCreateSounds.filter(sound => `${sound.name} ${sound.collection || ''}`.toLowerCase().includes(query))
+        : DEFAULT_CREATE_SOUNDS;
+      const pageCount = Math.max(1, Math.ceil(matches.length / 9));
+      State.createPage = ((State.createPage || 0) + 1) % pageCount;
+      renderCreateSounds();
+    });
+    document.getElementById('createModeFocus').addEventListener('click', () => setCreateMode('focus'));
+    document.getElementById('createModeRelax').addEventListener('click', () => setCreateMode('relax'));
+    function setCreateMode(mode) {
+      createMode = mode;
+      ['focus', 'relax'].forEach(value => {
+        const button = document.getElementById('createMode' + (value === 'focus' ? 'Focus' : 'Relax'));
+        button.classList.toggle('active', value === mode);
+        button.setAttribute('aria-pressed', String(value === mode));
+      });
+    }
+    function renderCreateSounds() {
+      const query = createSearchInput.value.trim().toLowerCase();
+      const matches = query
+        ? allCreateSounds.filter(sound => `${sound.name} ${sound.collection || ''}`.toLowerCase().includes(query))
+        : DEFAULT_CREATE_SOUNDS;
+      const page = Math.min(State.createPage || 0, Math.max(0, Math.ceil(matches.length / 9) - 1));
+      const visible = matches.slice(page * 9, (page + 1) * 9);
+      const seeMore = document.getElementById('showMoreSoundsBtn');
+      seeMore.hidden = matches.length <= 9;
+      seeMore.textContent = page === Math.ceil(matches.length / 9) - 1
+        ? 'See first ↑' : 'See more →';
+      createSoundGrid.replaceChildren();
+      visible.forEach(sound => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'sound-tile palette-' + sound.palette;
+        if (sound.collection) button.title = `${sound.name} — ${sound.collection}`;
+        button.setAttribute('aria-pressed', String(createSelection.has(sound.id)));
+        button.setAttribute('aria-label', `${createSelection.has(sound.id) ? 'Remove' : 'Add'} ${sound.name}`);
+        if (createSelection.has(sound.id)) button.classList.add('selected');
+        button.innerHTML = `<span class="sound-tile-symbol" aria-hidden="true">${sound.symbol}</span><span class="sound-tile-name">${escapeHTML(sound.name)}</span><span class="sound-tile-check" aria-hidden="true">✓</span>`;
+        button.addEventListener('click', () => {
+          if (createSelection.has(sound.id)) createSelection.delete(sound.id);
+          else createSelection.add(sound.id);
+          renderCreateSounds();
+        });
+        createSoundGrid.appendChild(button);
+      });
+      document.getElementById('createNoResults').hidden = visible.length !== 0;
+      createSelectedCount.textContent = `${createSelection.size} sound${createSelection.size === 1 ? '' : 's'} selected`;
+      createStartButton.disabled = createSelection.size === 0;
+    }
+    createStartButton.addEventListener('click', () => {
+      const sounds = [...createSelection].map(id => createSoundById.get(id)).filter(Boolean);
+      if (sounds.length === 0) return;
+      State.selectedMode = createMode;
+      State.currentPreset = null;
+      State.currentSessionSounds = sounds.map(({ name, synthType, audioId }) => ({ name, synthType, audioId }));
+      State.returnScreen = 'screen-create';
+      const title = createMode === 'focus' ? 'Deep Focus' : 'Deep Relax';
+      initListeningScreen(title, createMode);
+      sounds.forEach(sound => State.activeAudioLayers.push(playAudioLayer({ synthType: sound.synthType, audioId: sound.audioId })));
+      syncFavoriteButton();
+    });
+
+    // Keep the original storage key so previously saved Soundscapes remain intact.
+    const soundscapeHome = createSoundscapeHome({
+      catalog: AUDIO_CATALOG,
+      onPlaySaved: saved => playSavedSoundscape(saved),
+      onCreate: () => goToCreate(),
+      onBack: destination => navigateTo(destination === 'library' ? 'screen-library' : 'screen-home'),
+      onChanged: () => syncFavoriteButton(),
+      notify: showToast
+    });
+    function syncFavoriteButton() {
+      const button = document.getElementById('saveSoundscapeBtn');
+      const saved = soundscapeHome.hasSession(State.selectedMode, State.currentSessionSounds);
+      button.classList.toggle('saved', saved);
+      button.setAttribute('aria-pressed', String(saved));
+      button.setAttribute('aria-label', saved ? 'Remove saved Soundscape' : 'Save this Soundscape');
+      spatialMixer?.syncSaved();
+    }
+    document.getElementById('saveSoundscapeBtn').addEventListener('click', () => {
+      soundscapeHome.toggleSession({
+        title: document.getElementById('nowListeningTitle').textContent,
+        mode: State.selectedMode || 'relax',
+        sounds: State.currentSessionSounds
+      });
+      syncFavoriteButton();
+    });
+    renderCreateSounds();
+    soundscapeHome.renderHome();
+    ['openTimerBtn', 'masterPlayPauseBtn', 'mixerBtn'].forEach(id => {
+      const element = document.getElementById(id);
+      element.addEventListener('keydown', event => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault(); element.click();
+        }
+      });
+    });
+
+    // Spatial mixer: frequency tone stays separate, all selected recordings get an orb.
+    spatialMixer = setupSpatialMixer({
+      getTracks: () => State.activeAudioLayers
+        .filter(layer => !layer.isFrequency)
+        .map((layer, index) => {
+          const sound = State.currentSessionSounds[index] || {};
+          const id = sound.audioId || sound.synthType || `layer-${index}`;
+          return {
+            id,
+            name: sound.name || layer.name || `Sound ${index + 1}`,
+            type: sound.synthType || (sound.name || '').toLowerCase(),
+            volume: Number.isFinite(sound.volume) ? sound.volume : (layer.getVolume?.() ?? 0.5),
+            setVolume: volume => {
+              layer.setVolume?.(volume);
+              sound.volume = volume;
+              syncFavoriteButton();
+            }
+          };
+        }),
+      navigateTo,
+      isPlaying: () => State.isPlaying,
+      togglePlayback: () => masterPlayPauseBtn.click(),
+      openTimer: () => openTimerBtn.click(),
+      toggleSave: () => document.getElementById('saveSoundscapeBtn').click()
     });
 
     // Boot: Ensure Home is active and ready

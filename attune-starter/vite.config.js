@@ -28,15 +28,63 @@ function datasetManifestPlugin() {
     name: 'attune-dataset-manifest',
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
-        if (req.url !== '/audio-dataset-manifest.json') {
+        const pathname = new URL(req.url, 'http://localhost').pathname;
+        if (pathname === '/audio-dataset-manifest.json') {
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify(buildDatasetManifest()));
+          return;
+        }
+
+        if (!pathname.startsWith('/audio-dataset/')) {
           next();
           return;
         }
-        res.setHeader('Content-Type', 'application/json');
-        res.end(JSON.stringify(buildDatasetManifest()));
+
+        const [scene, folder, filename] = pathname
+          .slice('/audio-dataset/'.length)
+          .split('/')
+          .map(decodeURIComponent);
+        const manifest = buildDatasetManifest();
+        if (folder !== 'mp3' || !manifest[scene]?.includes(filename)) {
+          res.statusCode = 404;
+          res.end('Audio file not found');
+          return;
+        }
+
+        const filePath = path.join(datasetDir, scene, folder, filename);
+        const { size } = fs.statSync(filePath);
+        const range = req.headers.range?.match(/^bytes=(\d*)-(\d*)$/);
+        let start = 0;
+        let end = size - 1;
+        if (range) {
+          start = range[1] ? Number(range[1]) : 0;
+          end = range[2] ? Number(range[2]) : size - 1;
+          if (start >= size || end < start) {
+            res.statusCode = 416;
+            res.setHeader('Content-Range', `bytes */${size}`);
+            res.end();
+            return;
+          }
+          end = Math.min(end, size - 1);
+          res.statusCode = 206;
+          res.setHeader('Content-Range', `bytes ${start}-${end}/${size}`);
+        }
+        res.setHeader('Content-Type', 'audio/mpeg');
+        res.setHeader('Accept-Ranges', 'bytes');
+        res.setHeader('Content-Length', end - start + 1);
+        fs.createReadStream(filePath, { start, end }).pipe(res);
       });
     },
     generateBundle() {
+      for (const [scene, files] of Object.entries(buildDatasetManifest())) {
+        for (const filename of files) {
+          this.emitFile({
+            type: 'asset',
+            fileName: `audio-dataset/${scene}/mp3/${filename}`,
+            source: fs.readFileSync(path.join(datasetDir, scene, 'mp3', filename))
+          });
+        }
+      }
       this.emitFile({
         type: 'asset',
         fileName: 'audio-dataset-manifest.json',
@@ -47,6 +95,6 @@ function datasetManifestPlugin() {
 }
 
 export default defineConfig({
-  publicDir: '../audio-dataset',
+  publicDir: false,
   plugins: [datasetManifestPlugin()]
 });
