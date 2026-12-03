@@ -4,7 +4,7 @@
  */
 const SAVED_KEY = 'attune.soundscapes.v1'; // preserve existing Attune saves
 const HISTORY_KEY = 'attune.soundprint.history.v1';
-const HOME_SLOTS = [1, 2, 4, 5, 6, 7]; // h3 is always the rightmost Library hex
+const HOME_SLOTS = [1, 2, 3, 4, 5, 6, 7];
 const HISTORY_LIMIT = 120;
 const MAX_TITLE = 48;
 
@@ -168,7 +168,7 @@ export function createSoundscapeHome({ catalog, onPlaySaved, onCreate, onBack, o
   }
   function renderSavedHexes() {
     const all = getAll();
-    const featured = all.slice().sort(homeOrder).slice(0, 6);
+    const featured = all.slice().sort(homeOrder).slice(0, HOME_SLOTS.length - 1);
     grid.replaceChildren();
     document.getElementById('savedSubtitle').textContent = all.length
       ? `${all.length} saved · pinned & recent` : 'Your collection starts here';
@@ -191,30 +191,15 @@ export function createSoundscapeHome({ catalog, onPlaySaved, onCreate, onBack, o
           hex.appendChild(pin);
         }
         grid.appendChild(hex);
-      } else if (index === featured.length) {
-        const create = button(`hex-card home-hex h${position} saved-create-hex`, '', {
-          'data-home-action': 'create', 'aria-label': 'Create and save your first Soundscape'
-        });
-        const text = document.createElement('span');
-        text.textContent = '+ Create';
-        create.appendChild(text);
-        grid.appendChild(create);
       } else {
-        const placeholder = document.createElement('div');
-        placeholder.className = `hex-card home-hex h${position} saved-empty-hex`;
-        placeholder.setAttribute('aria-hidden', 'true');
-        placeholder.innerHTML = '<span>+</span>';
-        grid.appendChild(placeholder);
+        const create = button(`hex-card home-hex h${position} saved-create-hex`, '', {
+          'data-home-action': 'create', 'aria-label': 'Create a new Soundscape',
+          title: 'Create a new Soundscape'
+        });
+        create.innerHTML = '<span aria-hidden="true">+</span>';
+        grid.appendChild(create);
       }
     });
-    // Position 3 is the far-right hexagon, always reserved for the full library.
-    const library = button('hex-card home-hex h3 saved-library-hex', '', {
-      'data-home-action': 'library', 'aria-label': 'Open all saved Soundscapes'
-    });
-    const text = document.createElement('span');
-    text.textContent = 'Library';
-    library.appendChild(text);
-    grid.appendChild(library);
   }
 
   function recordListen(mode, sounds) {
@@ -392,8 +377,8 @@ export function createSoundscapeHome({ catalog, onPlaySaved, onCreate, onBack, o
   grid.addEventListener('click', event => {
     const action = event.target.closest('[data-home-action]')?.dataset.homeAction;
     if (action === 'create') onCreate();
-    if (action === 'library') { onBack('library'); }
   });
+  document.getElementById('homeLibraryBtn').addEventListener('click', () => onBack('library'));
   document.getElementById('savedLibraryBackBtn').addEventListener('click', () => onBack('home'));
   search.addEventListener('input', renderLibrary);
   sort.addEventListener('change', renderLibrary);

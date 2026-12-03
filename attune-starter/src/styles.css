@@ -36,39 +36,6 @@
       position: relative;
     }
 
-    /* Floating Prototype Setup Button */
-    .dev-toggle-btn {
-      position: fixed;
-      top: 16px;
-      right: 16px;
-      background: rgba(14, 21, 35, 0.95);
-      border: 1px solid rgba(0, 229, 255, 0.4);
-      color: var(--cyan-primary);
-      padding: 8px 14px;
-      border-radius: 20px;
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
-      z-index: 9999;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      backdrop-filter: blur(10px);
-      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
-      transition: all 0.2s ease;
-    }
-    .dev-toggle-btn:hover {
-      background: rgba(0, 229, 255, 0.15);
-      border-color: var(--cyan-primary);
-    }
-    .status-badge-dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: #10b981;
-      box-shadow: 0 0 8px #10b981;
-    }
-
     /* iPhone Device Shell */
     .device-frame {
       width: 412px;
@@ -840,96 +807,6 @@
       transform: translateX(-50%) translateY(0);
     }
 
-    /* Developer Prototype Configuration Panel Modal */
-    .dev-modal-backdrop {
-      position: fixed;
-      inset: 0;
-      background: rgba(0, 0, 0, 0.85);
-      backdrop-filter: blur(10px);
-      z-index: 10000;
-      display: none;
-      align-items: center;
-      justify-content: center;
-      padding: 20px;
-    }
-    .dev-modal-backdrop.open {
-      display: flex;
-    }
-    .dev-panel {
-      background: #0d1524;
-      border: 1.5px solid rgba(0, 229, 255, 0.4);
-      width: 100%;
-      max-width: 600px;
-      border-radius: 24px;
-      padding: 28px;
-      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.9);
-      max-height: 90vh;
-      overflow-y: auto;
-    }
-    .dev-panel h2 {
-      color: #00e5ff;
-      font-size: 19px;
-      margin-bottom: 6px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-    }
-    .dev-panel p {
-      font-size: 13px;
-      color: #94a3b8;
-      margin-bottom: 18px;
-      line-height: 1.4;
-    }
-    .dev-section-box {
-      background: rgba(255, 255, 255, 0.03);
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      border-radius: 14px;
-      padding: 14px;
-      margin-bottom: 12px;
-    }
-    .dev-section-title {
-      font-size: 13px;
-      font-weight: 700;
-      color: #ffffff;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-bottom: 6px;
-    }
-    .status-check {
-      color: #10b981;
-      font-weight: 700;
-      font-size: 12px;
-    }
-    .dev-file-input {
-      display: block;
-      width: 100%;
-      font-size: 12px;
-      color: #94a3b8;
-      margin-top: 6px;
-    }
-    .dev-file-input::file-selector-button {
-      background: rgba(0, 229, 255, 0.15);
-      border: 1px solid #00e5ff;
-      color: #00e5ff;
-      padding: 5px 10px;
-      border-radius: 8px;
-      cursor: pointer;
-      font-weight: 600;
-      margin-right: 10px;
-    }
-    .close-dev-btn {
-      background: linear-gradient(90deg, #1fa2ff 0%, #12d8fa 100%);
-      color: #090e17;
-      font-weight: 700;
-      width: 100%;
-      padding: 14px;
-      border-radius: 12px;
-      border: none;
-      cursor: pointer;
-      margin-top: 10px;
-    }
-
 /* === Phase 1: mobile-ready presentation (original prototype rules above) === */
 @media (max-width: 480px) {
   body { padding: 0; background: #080d16; display: block; }
@@ -938,7 +815,6 @@
   .device-notch { display: none; }
   .screen { padding-top: max(30px, env(safe-area-inset-top)); padding-bottom: max(28px, env(safe-area-inset-bottom)); }
   .bottom-navbar { bottom: max(20px, env(safe-area-inset-bottom)); }
-  .dev-toggle-btn { display: none; }
   .modal-overlay { border-radius: 0; }
 }
 @media (max-width: 400px) {
@@ -1069,7 +945,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #7bceff; outline-
 #screen-listening { background: radial-gradient(ellipse at 50% 92%,rgba(56,94,164,.20), transparent 65%); }
 #screen-listening .top-nav { margin-bottom: 18px; }
 #screen-listening .top-nav .brand-logo { font-size: 24px; }
-.favorite-btn { position: absolute; right: 0; top: -2px; padding: 7px; background: transparent; color: #64b9ff; border: none; cursor: pointer; }
+.favorite-btn { position: absolute; right: 0; top: 2px; display: flex; width: 36px; height: 36px; align-items: center; justify-content: center; padding: 6px; background: transparent; color: #64b9ff; border: none; cursor: pointer; }
 .favorite-btn.saved svg { fill: #53bcff; }
 #screen-listening .now-listening-label { font-size: 12px; margin-top: 3px; }
 #screen-listening .now-listening-title { color: #56c3ff; margin-top: 5px; }
