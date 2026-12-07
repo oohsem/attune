@@ -285,13 +285,39 @@ import { SOUND_GROUPS, generateThemeMix } from './soundscape-generator.js';
 
     //ROUTING & NAVIGATION
 
-    function navigateTo(screenId) {
+    function syncMiniPlayer() {
+      const mini = document.getElementById('miniPlayer');
+      mini.hidden = !State.activeAudioLayers.length ||
+        ['screen-listening', 'screen-mixer'].includes(State.currentScreen);
+      if (mini.hidden) return;
+      const title = document.getElementById('nowListeningTitle').textContent;
+      document.getElementById('miniTitle').textContent = title;
+      document.getElementById('miniOpen').setAttribute('aria-label', 'Return to ' + title);
+      document.getElementById('miniState').textContent = State.isPlaying ? 'Now playing' : 'Paused';
+      const toggle = document.getElementById('miniToggle');
+      toggle.textContent = State.isPlaying ? 'Ⅱ' : '▶';
+      toggle.setAttribute('aria-label', State.isPlaying ? 'Pause session' : 'Resume session');
+    }
+
+    function navigateTo(screenId, tab = null) {
       stopPreview();
       document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
       const target = document.getElementById(screenId);
       if (target) {
         target.classList.add('active');
         State.currentScreen = screenId;
+        const activeTab = tab || ({
+          'screen-home': 'navHome', 'screen-library': 'navLibrary',
+          'screen-create': 'navCreate', 'screen-mode': 'navCreate',
+          'screen-entry-type': 'navCreate', 'screen-sound-selection': 'navCreate'
+        })[screenId];
+        document.querySelectorAll('.session-dock .nav-item').forEach(button => {
+          const active = button.id === activeTab;
+          button.classList.toggle('active', active);
+          if (active) button.setAttribute('aria-current', 'page');
+          else button.removeAttribute('aria-current');
+        });
+        syncMiniPlayer();
         if (screenId === 'screen-home') soundscapeHome.renderHome();
         if (screenId === 'screen-library') soundscapeHome.renderLibrary();
       }
@@ -654,6 +680,7 @@ import { SOUND_GROUPS, generateThemeMix } from './soundscape-generator.js';
     const listeningWaveWrap = document.getElementById('listeningWaveWrap');
 
     function updatePlayerUI() {
+      syncMiniPlayer();
       if (State.isPlaying) {
         pauseIconSvg.style.display = 'block';
         playIconSvg.style.display = 'none';
@@ -685,7 +712,6 @@ import { SOUND_GROUPS, generateThemeMix } from './soundscape-generator.js';
     });
 
     document.getElementById('listeningBackBtn').addEventListener('click', () => {
-      stopAllActiveAudio();
       navigateTo(State.returnScreen || 'screen-home');
     });
 
@@ -728,6 +754,7 @@ import { SOUND_GROUPS, generateThemeMix } from './soundscape-generator.js';
                 clearInterval(State.timerInterval);
                 stopAllActiveAudio();
                 updatePlayerUI();
+                if (['screen-listening', 'screen-mixer'].includes(State.currentScreen)) navigateTo('screen-home');
                 showToast('Session finished!');
               }
             }
@@ -833,9 +860,20 @@ import { SOUND_GROUPS, generateThemeMix } from './soundscape-generator.js';
       createSearchInput.value = '';
       document.getElementById('showMoreSoundsBtn').innerHTML = 'See more <span aria-hidden="true">→</span>';
       renderCreateSounds();
-      navigateTo('screen-create');
+      navigateTo('screen-create', focusSearch ? 'navSounds' : 'navCreate');
       if (focusSearch) createSearchInput.focus();
     }
+    document.getElementById('navLibrary').addEventListener('click', () => navigateTo('screen-library'));
+    document.getElementById('miniOpen').addEventListener('click', () => {
+      State.returnScreen = State.currentScreen;
+      syncFavoriteButton();
+      navigateTo('screen-listening');
+    });
+    document.getElementById('miniToggle').addEventListener('click', () => masterPlayPauseBtn.click());
+    document.getElementById('miniStop').addEventListener('click', () => {
+      stopAllActiveAudio();
+      updatePlayerUI();
+    });
     document.getElementById('navCreate').addEventListener('click', () => goToCreate());
     document.getElementById('navSounds').addEventListener('click', () => goToCreate(true));
     document.getElementById('navHome').addEventListener('click', () => navigateTo('screen-home'));
