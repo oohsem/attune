@@ -1255,3 +1255,35 @@ button:focus-visible, input:focus-visible { outline: 2px solid #7bceff; outline-
   #screen-create #quickMixTheme { font-size: 10px; }
   #screen-create .quick-mix-btn { font-size: 10px; padding: 0 6px; }
 }
+
+/* Reserve a separate row so playback controls never cover page content. */
+.screen-container { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+.screen-container > .screen { grid-area: 1 / 1 / 2 / 2; }
+.screen-container > #screen-home { padding-bottom: 8px; }
+.session-dock {
+  grid-row: 2; min-width: 0; padding: 5px 12px max(10px, env(safe-area-inset-bottom));
+  background: #0a1022; border-top: 1px solid #384268;
+}
+.session-dock .app-bottom-nav.bottom-navbar {
+  position: static; width: 100%; height: 54px; padding: 0;
+  background: transparent; border: none; box-shadow: none;
+}
+.session-dock .nav-item { flex: 1; min-width: 0; gap: 4px; color: #b6c6df; font-size: 11px; }
+.session-dock .nav-item.active { background: #203455; border-radius: 15px; }
+.session-dock .nav-item.active svg { background: none; box-shadow: none; border-radius: 0; }
+.session-dock button:focus-visible { outline: 2px solid #80dfff; outline-offset: -2px; }
+#miniPlayer:not([hidden]) {
+  display: flex; align-items: center; margin-bottom: 5px; border-radius: 14px;
+  background: linear-gradient(110deg, #263e68, #342f61);
+}
+#miniPlayer button { height: 48px; min-width: 44px; background: none; border: 0; color: white; cursor: pointer; }
+#miniOpen { flex: 1; text-align: left; padding: 0 14px; }
+#miniState { display: block; color: #a9e5ff; font-size: 11px; }
+#miniTitle { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; }
+#miniToggle { font-size: 18px; font-weight: bold; }
+#miniStop { font-size: 24px; }
+@media (max-height: 700px) {
+  .screen-container > #screen-create, .screen-container > #screen-listening,
+  .screen-container > #screen-home, .screen-container > #screen-mixer { overflow-y: auto; }
+  .screen-container .mixer-stage { min-height: 260px; }
+}
