@@ -1280,8 +1280,10 @@ button:focus-visible, input:focus-visible { outline: 2px solid #7bceff; outline-
 #miniOpen { flex: 1; text-align: left; padding: 0 14px; }
 #miniState { display: block; color: #a9e5ff; font-size: 11px; }
 #miniTitle { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; }
-#miniToggle { font-size: 18px; font-weight: bold; }
-#miniStop { font-size: 24px; }
+#miniToggle, #miniStop {
+  display: grid; place-items: center; flex: 0 0 44px; padding: 0;
+}
+#miniPlayer svg { display: block; }
 @media (max-height: 700px) {
   .screen-container > #screen-create, .screen-container > #screen-listening,
   .screen-container > #screen-home, .screen-container > #screen-mixer { overflow-y: auto; }

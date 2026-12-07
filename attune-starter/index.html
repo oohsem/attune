@@ -347,8 +347,12 @@
 <footer class="session-dock">
   <div id="miniPlayer" hidden>
     <button id="miniOpen" type="button"><small id="miniState"></small><strong id="miniTitle"></strong></button>
-    <button id="miniToggle" type="button"></button>
-    <button id="miniStop" type="button" aria-label="End session" title="End session">×</button>
+    <button id="miniToggle" type="button" aria-label="Pause session">
+      <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path id="miniPlaybackIcon" fill="currentColor" d="M6 5h4v14H6z M14 5h4v14h-4z"/></svg>
+    </button>
+    <button id="miniStop" type="button" aria-label="End session" title="End session">
+      <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+    </button>
   </div>
 <nav class="bottom-navbar app-bottom-nav" aria-label="Main navigation">
     <button class="nav-item active" type="button" id="navHome" aria-current="page" aria-label="Home">

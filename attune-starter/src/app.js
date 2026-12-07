@@ -295,7 +295,9 @@ import { SOUND_GROUPS, generateThemeMix } from './soundscape-generator.js';
       document.getElementById('miniOpen').setAttribute('aria-label', 'Return to ' + title);
       document.getElementById('miniState').textContent = State.isPlaying ? 'Now playing' : 'Paused';
       const toggle = document.getElementById('miniToggle');
-      toggle.textContent = State.isPlaying ? 'Ⅱ' : '▶';
+      document.getElementById('miniPlaybackIcon').setAttribute('d', State.isPlaying
+        ? 'M6 5h4v14H6z M14 5h4v14h-4z'
+        : 'M7 5l12 7-12 7z');
       toggle.setAttribute('aria-label', State.isPlaying ? 'Pause session' : 'Resume session');
     }
 
