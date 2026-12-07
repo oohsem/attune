@@ -38,17 +38,7 @@
   <div class="home-hex-cluster" id="savedSoundscapeGrid" aria-label="Your saved Soundscapes"></div>
   <div class="home-section-heading home-second-heading"><h2>Made from your Soundprint</h2><span id="soundprintSubtitle">Recommended mixes</span></div>
   <div class="home-soundprint-grid" id="soundprintGrid" aria-label="Suggested soundscapes"></div>
-<nav class="bottom-navbar app-bottom-nav" aria-label="Main navigation">
-    <button class="nav-item active" type="button" id="navHome" aria-current="page" aria-label="Home">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1V10Z"/></svg><span>Home</span>
-    </button>
-    <button class="nav-item" type="button" id="navCreate" aria-label="Create a soundscape">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M7 12h10"/></svg><span>Create</span>
-    </button>
-    <button class="nav-item" type="button" id="navSounds" aria-label="Browse sounds">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4M7 7v10M11 4v16M15 8v8M19 6v12M22 10v4"/></svg><span>Sounds</span>
-    </button>
-  </nav>
+
 </div>
 
 
@@ -354,6 +344,27 @@
           </div>
         </div>
 
+<footer class="session-dock">
+  <div id="miniPlayer" hidden>
+    <button id="miniOpen" type="button"><small id="miniState"></small><strong id="miniTitle"></strong></button>
+    <button id="miniToggle" type="button"></button>
+    <button id="miniStop" type="button" aria-label="End session" title="End session">×</button>
+  </div>
+<nav class="bottom-navbar app-bottom-nav" aria-label="Main navigation">
+    <button class="nav-item active" type="button" id="navHome" aria-current="page" aria-label="Home">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1V10Z"/></svg><span>Home</span>
+    </button>
+    <button class="nav-item" type="button" id="navCreate" aria-label="Create a soundscape">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M7 12h10"/></svg><span>Create</span>
+    </button>
+    <button class="nav-item" type="button" id="navSounds" aria-label="Browse sounds">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4M7 7v10M11 4v16M15 8v8M19 6v12M22 10v4"/></svg><span>Sounds</span>
+    </button>
+    <button class="nav-item" type="button" id="navLibrary">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16M10 4v16M15 5l5 15"/></svg><span>Library</span>
+    </button>
+  </nav>
+</footer>
       </div><!-- /.screen-container -->
     </div><!-- /.device-frame -->
   </div><!-- /.prototype-stage -->
